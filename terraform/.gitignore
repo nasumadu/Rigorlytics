@@ -1,0 +1,17 @@
+# Provider binaries and plugin cache - large, machine-specific, re-fetchable
+.terraform/
+
+# State. Local state holds every attribute Terraform read back from the
+# cluster, including values that are secret in other resource types. It is
+# not encrypted and it does not belong in git.
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Variable files often carry credentials
+*.tfvars
+*.auto.tfvars
+
+# But .terraform.lock.hcl IS committed - see below.
+tfplan
+*.tfplan
