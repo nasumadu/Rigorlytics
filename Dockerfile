@@ -19,7 +19,7 @@ FROM python:3.12-slim-bookworm AS builder
 
 # Build-only dependencies. psycopg needs libpq headers to compile; if the
 # project moves to psycopg[binary] these can go entirely.
-RUN apt-get update \
+RUN apt-get update && apt-get upgrade -y \
  && apt-get install --no-install-recommends -y \
       build-essential \
       libpq-dev \
@@ -36,7 +36,7 @@ RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
 FROM python:3.12-slim-bookworm AS runtime
 
 # Runtime library only, not the -dev headers.
-RUN apt-get update \
+RUN apt-get update && apt-get upgrade -y \
  && apt-get install --no-install-recommends -y \
       libpq5 \
       curl \
