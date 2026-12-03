@@ -29,3 +29,17 @@ misconfigurations:
       Terraform stack already provisions, which enforces immutable tags and
       scan-on-push. Reviewed 2026-11-11.
     expired_at: 2027-02-11
+
+  - id: KUBE-0002
+    statement: >-
+      allow-web-egress-external permits 0.0.0.0/0, but only on TCP 443 and
+      5432, and the except list removes 10/8, 172.16/12, 192.168/16 and
+      169.254/16 - so a compromised pod can neither scan the private network
+      nor reach a cloud metadata endpoint. The destinations are ESPN,
+      Anthropic and Supabase, all CDN-backed with rotating addresses, so an
+      IP allowlist is not maintainable. The correct fix is an egress proxy
+      with a hostname allowlist, which would reduce this rule to "egress to
+      the proxy only"; that is tracked as follow-up work and is why this
+      suppression carries a date rather than standing indefinitely.
+      Reviewed 2026-12-03.
+    expired_at: 2027-03-03
