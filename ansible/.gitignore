@@ -1,0 +1,3 @@
+# Retry files and local collection installs
+*.retry
+collections/

@@ -1,0 +1,64 @@
+---
+# Host baseline for the k3s platform.
+#
+# Everything here was configured by hand over the past month and lived
+# only in the running system. Writing it down is the same move as
+# importing running objects into Terraform: adopt what exists rather
+# than invent an example.
+
+- name: Platform host baseline
+  hosts: platform
+  become: true
+
+  tasks:
+    - name: Time synchronisation is installed
+      ansible.builtin.dnf:
+        name: chrony
+        state: present
+
+    # A suspended VM resumes with the clock it had when it was paused.
+    # chrony only STEPS the clock during its first few updates and slews
+    # it gradually after that, and slewing a three-week offset takes
+    # approximately forever - so every TLS certificate issued since looks
+    # "not yet valid". -1 means step at any time, whatever the gap.
+    - name: Clock steps at any offset, not only at startup
+      ansible.builtin.lineinfile:
+        path: /etc/chrony.conf
+        regexp: '^makestep\s'
+        line: 'makestep 1 -1'
+        state: present
+      notify: restart chronyd
+
+    - name: chronyd is enabled and running
+      ansible.builtin.systemd:
+        name: chronyd
+        enabled: true
+        state: started
+
+    - name: Kubernetes API port is reachable
+      ansible.posix.firewalld:
+        port: 6443/tcp
+        permanent: true
+        immediate: true
+        state: enabled
+
+    # Scoped, not disabled. firewalld was dropping the Flannel overlay,
+    # which broke metrics-server and Traefik with "no route to host".
+    # Trusting the pod and service CIDRs fixes it without turning the
+    # host firewall off.
+    - name: Flannel pod and service networks are trusted
+      ansible.posix.firewalld:
+        source: "{{ item }}"
+        zone: trusted
+        permanent: true
+        immediate: true
+        state: enabled
+      loop:
+        - 10.42.0.0/16
+        - 10.43.0.0/16
+
+  handlers:
+    - name: restart chronyd
+      ansible.builtin.systemd:
+        name: chronyd
+        state: restarted
