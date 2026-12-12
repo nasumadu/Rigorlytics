@@ -1,0 +1,29 @@
+# Scan evidence: large, binary-ish, and reproducible from the datastream.
+# The ARF is the authoritative artifact for an assessor, but it belongs in
+# an evidence store, not in application source control. What gets committed
+# here is the summary and the remediation decisions.
+*.xml
+*.html
+*.txt
+
+# Generated remediation playbook: 1,248 tasks produced by
+#   oscap xccdf generate fix --fix-type ansible --result-id "" oscap-arf.xml
+# Regenerable in one command and never reviewed at 47,556 lines. The
+# curated subset in remediation-audit.yml is the work product worth keeping.
+remediation-full.yml
+
+# Per-run scan output. The report script prunes these on disk
+# (KEEP_REPORTS=12), so tracking them would leave phantom deletions in
+# history. history.csv is the durable trend record.
+reports/*/
+
+# Generated remediation playbook: 1,248 tasks produced by
+#   oscap xccdf generate fix --fix-type ansible --result-id "" oscap-arf.xml
+# Regenerable in one command and never reviewed at 47,556 lines. The
+# curated subset in remediation-audit.yml is the work product worth keeping.
+remediation-full.yml
+
+# Per-run scan output. The report script prunes these on disk
+# (KEEP_REPORTS=12), so tracking them would leave phantom deletions in
+# history. history.csv is the durable trend record.
+reports/*/
