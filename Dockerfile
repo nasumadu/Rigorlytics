@@ -39,7 +39,6 @@ FROM python:3.12-slim-bookworm AS runtime
 RUN apt-get update && apt-get upgrade -y \
  && apt-get install --no-install-recommends -y \
       libpq5 \
-      curl \
  && rm -rf /var/lib/apt/lists/* \
  && apt-get clean
 
@@ -69,8 +68,13 @@ EXPOSE 8000
 
 # Plain HTTP check against the app's own route. Kubernetes ignores this and
 # uses its own probes, but it makes `docker ps` and Compose honest.
+#
+# Deliberately stdlib urllib, not curl. Installing curl pulls libcurl4 ->
+# libldap-2.5-0 -> libsasl2-2 and the whole krb5 client stack, which carried
+# ~65 unfixed HIGH CVEs in kadmind and KDC code this image never runs.
+# Python is already in the image, so the check costs nothing.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -fsS "http://127.0.0.1:${PORT}/health" || exit 1
+  CMD python -c 'import os,urllib.request; urllib.request.urlopen("http://127.0.0.1:"+os.environ["PORT"]+"/health", timeout=4)' || exit 1
 
 # --timeout 120 is not arbitrary. A question that misses the database and
 # falls through to live ESPN lookups took 34s in testing, and gunicorn's

@@ -76,3 +76,10 @@ README.md
 *.xlsx
 *.pdf
 *.zip
+
+# --- compliance evidence: host detail, never in an image ----------------
+# The OpenSCAP ARF (38M) and HTML report (8.1M) are a detailed inventory of
+# which STIG controls this host fails. In the image that is both bloat and a
+# disclosure problem for anyone who can read the layers. Git ignores these
+# files; .dockerignore is a separate list and did not.
+compliance/
