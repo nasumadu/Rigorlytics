@@ -21,11 +21,39 @@
     # it gradually after that, and slewing a three-week offset takes
     # approximately forever - so every TLS certificate issued since looks
     # "not yet valid". -1 means step at any time, whatever the gap.
+    #
+    # The removal task below is not redundant. lineinfile with a regexp
+    # replaces only the LAST matching line, so a makestep added by hand in
+    # November left the distro's own `makestep 1.0 3` in place above it.
+    # The ensure task then reported changed=0 on every run while the file
+    # held two conflicting directives - which is how the clock broke three
+    # times after it was supposedly fixed. The negative lookahead keeps
+    # the removal idempotent: the correct line never matches it.
+    - name: Conflicting makestep directives are removed
+      ansible.builtin.lineinfile:
+        path: /etc/chrony.conf
+        regexp: '^makestep(?! 1 -1$).*$'
+        state: absent
+      notify: restart chronyd
+
     - name: Clock steps at any offset, not only at startup
       ansible.builtin.lineinfile:
         path: /etc/chrony.conf
         regexp: '^makestep\s'
         line: 'makestep 1 -1'
+        state: present
+      notify: restart chronyd
+
+    # Default maxdistance is ~3s of root dispersion. A clock hours out
+    # blows past that on every source, so chrony rejects the very
+    # measurements that would correct it: every source marked ^? or ^~,
+    # nothing selectable, and makestep with nothing to step to. 16s lets
+    # it bootstrap out of a large offset without manual intervention.
+    - name: Sources are accepted at a large offset
+      ansible.builtin.lineinfile:
+        path: /etc/chrony.conf
+        regexp: '^maxdistance\s'
+        line: 'maxdistance 16.0'
         state: present
       notify: restart chronyd
 
