@@ -1,0 +1,16 @@
+---
+registry_host: registry.rigorlytics.local
+registry_port: 5000
+registry_fqdn: "{{ registry_host }}:{{ registry_port }}"
+registry_image: docker.io/library/registry:2
+registry_data_dir: /var/lib/registry
+registry_conf_dir: /etc/registry
+registry_user: rigorlytics
+
+# 825 days is the maximum a modern TLS client accepts; longer is rejected
+# outright rather than warned about.
+registry_cert_days: 825
+
+# registry_password is supplied from group_vars/platform, backed by vault.
+# Deliberately not defaulted here - a default would let the role run and
+# create credentials nobody intended.

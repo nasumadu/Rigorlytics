@@ -1,0 +1,6 @@
+---
+# Indirection over the vault. Referencing vault_* variables directly in
+# tasks works but makes it impossible to tell from a role whether a value
+# is secret; mapping them here once means roles reference ordinary names
+# and the vault file stays the single place secrets live.
+registry_password: "{{ vault_registry_password }}"

@@ -1,0 +1,36 @@
+# Managed by Ansible - role: registry
+[Unit]
+Description=Rigorlytics container registry
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image={{ registry_image }}
+ContainerName=registry
+
+# Loopback only. k3s pulls through containerd on this host rather than
+# from inside a pod, so 127.0.0.1 is reachable and nothing is exposed on
+# the network - which also means no firewalld rule is needed.
+PublishPort=127.0.0.1:{{ registry_port }}:5000
+
+# :Z relabels these for container_t. Without it the container cannot read
+# files labelled etc_t, which is how they land when created in /etc.
+Volume={{ registry_data_dir }}:/var/lib/registry:Z
+Volume={{ registry_conf_dir }}/certs:/certs:ro,Z
+Volume={{ registry_conf_dir }}/auth:/auth:ro,Z
+
+Environment=REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt
+Environment=REGISTRY_HTTP_TLS_KEY=/certs/registry.key
+Environment=REGISTRY_AUTH=htpasswd
+Environment=REGISTRY_AUTH_HTPASSWD_REALM=Rigorlytics Registry
+Environment=REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd
+
+# Required for garbage collection to reclaim layers later.
+Environment=REGISTRY_STORAGE_DELETE_ENABLED=true
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target default.target

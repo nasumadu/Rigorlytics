@@ -1,0 +1,147 @@
+---
+# python3-passlib is required by community.general.htpasswd, which is used
+# instead of shelling out to `htpasswd -cbB`: the module passes the
+# password over stdin, while the command form would place it in the
+# target's process table where any local user could read it.
+- name: Credential tooling is present
+  ansible.builtin.dnf:
+    name:
+      - httpd-tools
+      - python3-passlib
+    state: present
+
+- name: Registry directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ registry_data_dir }}"
+    - "{{ registry_conf_dir }}"
+    - "{{ registry_conf_dir }}/certs"
+    - "{{ registry_conf_dir }}/auth"
+    - /etc/containers/systemd
+
+# argv rather than a command string: ansible.builtin.command runs no shell,
+# so the quotes in -subj and -addext would be passed through as literal
+# characters and end up inside the certificate's own subject.
+#
+# creates: gives idempotency but means this never renews. A production role
+# would read notAfter and reissue inside a window; 825 days outruns any
+# plausible life of this host.
+- name: Registry TLS certificate exists
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -newkey
+      - rsa:4096
+      - -nodes
+      - -sha256
+      - -x509
+      - -days
+      - "{{ registry_cert_days }}"
+      - -keyout
+      - "{{ registry_conf_dir }}/certs/registry.key"
+      - -out
+      - "{{ registry_conf_dir }}/certs/registry.crt"
+      - -subj
+      - "/CN={{ registry_host }}"
+      - -addext
+      - "subjectAltName=DNS:{{ registry_host }},IP:127.0.0.1"
+    creates: "{{ registry_conf_dir }}/certs/registry.crt"
+  notify:
+    - update ca trust
+    - restart registry
+
+- name: Registry private key is root-only
+  ansible.builtin.file:
+    path: "{{ registry_conf_dir }}/certs/registry.key"
+    owner: root
+    group: root
+    mode: "0600"
+
+# Trust goes in the system anchor store rather than being referenced as a
+# ca_file from registries.yaml: the certs directory is :Z-relabelled for
+# the container, and pointing other consumers at a relabelled path invites
+# exactly the SELinux problems that cost two debugging sessions.
+- name: Registry certificate is in the system anchor store
+  ansible.builtin.copy:
+    src: "{{ registry_conf_dir }}/certs/registry.crt"
+    dest: /etc/pki/ca-trust/source/anchors/rigorlytics-registry.crt
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: update ca trust
+
+# The directory name must carry the port. Podman looks up
+# certs.d/<host>:<port>/ and silently finds nothing if the port is omitted.
+- name: Podman certs.d directory exists
+  ansible.builtin.file:
+    path: "/etc/containers/certs.d/{{ registry_fqdn }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Podman trusts the registry certificate
+  ansible.builtin.copy:
+    src: "{{ registry_conf_dir }}/certs/registry.crt"
+    dest: "/etc/containers/certs.d/{{ registry_fqdn }}/ca.crt"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Registry hostname resolves locally
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "[[:space:]]{{ registry_host | regex_escape }}$"
+    line: "127.0.0.1 {{ registry_host }}"
+    state: present
+
+- name: Registry credentials exist
+  community.general.htpasswd:
+    path: "{{ registry_conf_dir }}/auth/htpasswd"
+    name: "{{ registry_user }}"
+    password: "{{ registry_password }}"
+    crypt_scheme: bcrypt
+    owner: root
+    group: root
+    mode: "0640"
+  no_log: true
+  notify: restart registry
+
+- name: Registry Quadlet unit is installed
+  ansible.builtin.template:
+    src: registry.container.j2
+    dest: /etc/containers/systemd/registry.container
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - reload systemd
+    - restart registry
+
+- name: k3s resolves the registry endpoint
+  ansible.builtin.template:
+    src: registries.yaml.j2
+    dest: /etc/rancher/k3s/registries.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: restart k3s
+
+# Quadlet generates registry.service during daemon-reload, so the unit does
+# not exist until the reload handler has run. Flushing here rather than at
+# the end of the play is what makes a first run on a fresh host work.
+- name: Flush handlers so Quadlet has generated the unit
+  ansible.builtin.meta: flush_handlers
+
+- name: Registry service is running
+  ansible.builtin.systemd:
+    name: registry.service
+    state: started

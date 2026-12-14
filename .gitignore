@@ -36,3 +36,8 @@ security-reports/
 *.bak
 *bak
 *.prepatch
+
+# Ansible vault password file, if one is ever used. The encrypted
+# vault.yml itself is committed - that is the point of encrypting it.
+.vault-pass
+ansible/.vault-pass

@@ -1,0 +1,25 @@
+---
+# Handlers run in the order they are DEFINED here, not the order they are
+# notified. Quadlet generates the unit from the .container file during
+# daemon-reload, so reload must precede any restart.
+- name: reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: update ca trust
+  ansible.builtin.command:
+    cmd: update-ca-trust
+  changed_when: true
+
+- name: restart registry
+  ansible.builtin.systemd:
+    name: registry.service
+    state: restarted
+
+# Changing registries.yaml requires restarting k3s. Disruptive, so it is a
+# handler rather than part of the task: it fires only when the file
+# actually changes.
+- name: restart k3s
+  ansible.builtin.systemd:
+    name: k3s
+    state: restarted

@@ -1,0 +1,10 @@
+# Managed by Ansible - role: registry
+#
+# Endpoint only, no configs block. Credentials live in a namespaced
+# Kubernetes Secret consumed via imagePullSecrets; putting them here would
+# write the password in plaintext on the node, outside RBAC and outside
+# any audit trail. TLS is trusted through the system anchor store.
+mirrors:
+  "{{ registry_fqdn }}":
+    endpoint:
+      - "https://{{ registry_fqdn }}"
