@@ -1,0 +1,17 @@
+# Managed by Ansible - role: security_report
+[Unit]
+Description=Weekly Rigorlytics security report
+Documentation=file://{{ security_report_repo }}/compliance/reports
+
+[Timer]
+OnCalendar={{ security_report_oncalendar }}
+
+# A laptop VM is not running at 06:17 most Mondays. Persistent=true runs
+# the job at the next boot if its window was missed, which is the whole
+# difference between a schedule and a schedule that works.
+Persistent=true
+
+RandomizedDelaySec={{ security_report_randomdelay }}
+
+[Install]
+WantedBy=timers.target

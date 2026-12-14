@@ -1,3 +1,4 @@
+# Managed by Ansible - role: security_report
 [Unit]
 Description=Rigorlytics security report
 After=network-online.target k3s.service
@@ -5,14 +6,14 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=nasumadu
-WorkingDirectory=/home/nasumadu/rigorlytics
-ExecStart=/usr/local/sbin/rigorlytics-security-report
+User={{ security_report_user }}
+WorkingDirectory={{ security_report_repo }}
+ExecStart={{ security_report_bin }}
 
 # Exit 2 means findings increased - a real result, not a crash. Without
-# this, systemd marks the unit failed and `systemctl status` says
+# this, systemd marks the unit failed and `systemctl status` reports
 # "failed" for a scan that ran perfectly and found something, which is
-# exactly the kind of ambiguous signal this whole report exists to avoid.
+# exactly the ambiguous signal this report exists to avoid.
 SuccessExitStatus=0 2
 
 # The scan is not urgent and the host has two cores. Keep it out of the
@@ -24,5 +25,6 @@ IOSchedulingClass=idle
 # not sit there for a week.
 TimeoutStartSec=30min
 
-[Install]
-WantedBy=multi-user.target
+# No [Install] section on purpose. This unit is timer-activated; an
+# [Install] would let `systemctl enable security-report.service` also run
+# it at every boot, which nobody wants and which is easy to do by mistake.

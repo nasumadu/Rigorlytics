@@ -1,0 +1,13 @@
+---
+# Entry point. baseline.yml is imported rather than converted to a role:
+# it is verified idempotent and churning working code in the same pass as
+# writing new roles is how you lose the ability to tell which change broke
+# something.
+- import_playbook: baseline.yml
+
+- name: Platform services
+  hosts: platform
+  become: true
+  roles:
+    - registry
+    - security_report

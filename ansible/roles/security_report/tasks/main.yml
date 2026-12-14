@@ -1,0 +1,60 @@
+---
+- name: Report configuration directory exists
+  ansible.builtin.file:
+    path: "{{ security_report_conf_dir }}"
+    state: directory
+    owner: root
+    group: "{{ security_report_group }}"
+    mode: "0750"
+
+- name: Registry credentials for the image surface are present
+  ansible.builtin.template:
+    src: registry.env.j2
+    dest: "{{ security_report_conf_dir }}/registry.env"
+    owner: root
+    group: "{{ security_report_group }}"
+    mode: "0640"
+  no_log: true
+
+# Installed to /usr/local/sbin rather than executed from the repo. systemd
+# resolves ExecStart from the init_t domain, and SELinux forbids init_t
+# from executing user_home_t: a script in a home directory fails with
+# 203/EXEC and "Permission denied" no matter what its mode is. Ansible's
+# copy applies the destination's default context, so bin_t comes for free
+# instead of depending on someone remembering restorecon.
+#
+# The cost is a second copy that can drift from the tracked source, which
+# is exactly why this is a task and not a manual install step.
+- name: Report script is installed
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../scripts/security-report.sh"
+    dest: "{{ security_report_bin }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Report units are installed
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - security-report.service
+    - security-report.timer
+  notify:
+    - reload systemd
+    - restart security report timer
+
+# Units must be known to systemd before enabling the timer, same reason as
+# the registry role: on a fresh host the enable would fail on a unit
+# systemd has not read yet.
+- name: Flush handlers so the units are known to systemd
+  ansible.builtin.meta: flush_handlers
+
+- name: Report timer is enabled and running
+  ansible.builtin.systemd:
+    name: security-report.timer
+    enabled: true
+    state: started
