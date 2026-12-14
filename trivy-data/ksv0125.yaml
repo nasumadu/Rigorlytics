@@ -1,0 +1,18 @@
+# Input data for KSV-0125 (kubernetes-use-trusted-registry).
+#
+# The check reads data.ksv0125.trusted_registries and, when non-empty,
+# uses it INSTEAD of its built-in Azure/ECR/GCR list - so everything this
+# cluster is allowed to pull from has to be named here.
+#
+# Matching is endswith() against the first path segment of the image
+# reference, which includes the port. Hence the full host:port rather
+# than a bare hostname: an entry of ":5000" alone would trust any
+# registry on that port.
+#
+# This is not a suppression. The registry is on this host, serves TLS
+# with a certificate in the system anchor store, and requires htpasswd
+# authentication; the finding existed because the policy's input had
+# never been configured, not because the image source was unsafe.
+ksv0125:
+  trusted_registries:
+    - "registry.rigorlytics.local:5000"

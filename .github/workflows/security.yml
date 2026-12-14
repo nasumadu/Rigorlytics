@@ -60,6 +60,13 @@ jobs:
 
       - name: Trivy config scan
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          # trivy-action has no input for --config-data, but Trivy honours
+          # the environment variable. Without this, KSV-0125 fires in CI for
+          # registry.rigorlytics.local:5000 even though trivy-data/ksv0125.yaml
+          # resolves it locally - and a check that passes on a laptop and
+          # fails in CI is worse than one that fails in both.
+          TRIVY_CONFIG_DATA: trivy-data
         with:
           # Trivy auto-discovers a flat .trivyignore but NOT the
           # structured .trivyignore.yaml, so it has to be named.

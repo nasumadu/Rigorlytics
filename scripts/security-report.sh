@@ -92,6 +92,7 @@ scan iac "$RUN/iac.txt" \
   podman_trivy "$TRIVY_IMG" config \
     --severity MEDIUM,HIGH,CRITICAL \
     --skip-dirs venv,.venv,compliance \
+    --config-data trivy-data \
     --ignorefile .trivyignore.yaml .
 
 # 3. Secrets, across the full working tree.

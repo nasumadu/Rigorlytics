@@ -19,17 +19,6 @@ misconfigurations:
       never appear in a tracked file. Reviewed 2026-11-11.
     expired_at: 2027-02-11
 
-  - id: KSV-0125
-    statement: >-
-      image is localhost/rigorlytics:dev with imagePullPolicy: Never,
-      because the image is built with Podman and imported directly into the
-      k3s containerd namespace -- there is no registry in this environment
-      to pull from. The finding is correct that this is not a deployable
-      reference. It closes when images are pushed to the ECR repository the
-      Terraform stack already provisions, which enforces immutable tags and
-      scan-on-push. Reviewed 2026-11-11.
-    expired_at: 2027-02-11
-
   - id: KUBE-0002
     statement: >-
       allow-web-egress-external permits 0.0.0.0/0, but only on TCP 443 and
