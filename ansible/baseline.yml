@@ -85,6 +85,22 @@
         - 10.42.0.0/16
         - 10.43.0.0/16
 
+    # The guest ran on clocksource=tsc, and a TSC stops when the host
+    # sleeps. The kernel chooses tsc deliberately: when the hypervisor
+    # advertises KVM_FEATURE_CLOCKSOURCE_STABLE_BIT, Linux demotes
+    # kvm-clock below tsc because rdtsc is cheaper. dmesg shows it:
+    #   [0.423659] clocksource: Switched to clocksource kvm-clock
+    #   [0.466682] clocksource: Switched to clocksource tsc
+    # That is a promise the hypervisor cannot keep across a host suspend,
+    # and three outages followed. kvm-clock reads host time through the
+    # hypervisor instead of counting locally. Verified 2026-12-14: clock
+    # correct to the second after a ~3h host sleep, no intervention.
+    - name: Kernel command line pins kvm-clock as the clocksource
+      ansible.builtin.command:
+        cmd: grubby --update-kernel=ALL --args=clocksource=kvm-clock
+      when: ansible_cmdline.clocksource | default('') != 'kvm-clock'
+      changed_when: true
+
   handlers:
     - name: restart chronyd
       ansible.builtin.systemd:
