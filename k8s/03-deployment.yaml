@@ -34,6 +34,12 @@ spec:
       serviceAccountName: rigorlytics-web
       automountServiceAccountToken: false
 
+      # Registry credentials. A namespaced Secret rather than an auth block
+      # in /etc/rancher/k3s/registries.yaml, which would put the password in
+      # plaintext on the node, outside RBAC and outside any audit trail.
+      imagePullSecrets:
+        - name: regcred
+
       # Pod-level security context. The namespace enforces the
       # "restricted" Pod Security Standard, so omitting any of these
       # causes the API server to reject the pod outright.
@@ -60,12 +66,14 @@ spec:
 
       containers:
         - name: web
-          # Built locally and imported into the cluster's containerd, so
-          # there is nothing to pull. Change to a registry path plus
-          # IfNotPresent once images are pushed to ECR or GHCR.
-          image: localhost/rigorlytics:dev
-          imagePullPolicy: Never
-
+          # Pulled from the host registry. The tag is the short commit SHA,
+          # so "which code is running" is answerable from the pod spec.
+          # Previously localhost/rigorlytics:dev with imagePullPolicy: Never,
+          # which meant the only copy of the image lived in containerd - a
+          # prune deleted it twice, and a rollout would happily restart onto
+          # a two-week-old image and report success.
+          image: registry.rigorlytics.local:5000/rigorlytics:4a4178b
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8000
