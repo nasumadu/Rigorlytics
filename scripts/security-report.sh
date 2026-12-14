@@ -72,19 +72,40 @@ scan() {  # name, logfile, command...
 echo "Rigorlytics security report  $STAMP"
 echo
 
-# 1. Container image, scanned from a saved archive so no socket or
-#    elevated privilege is needed to reach the image store.
-# Exported from containerd, not Podman: the deployed image lives in
-# the cluster's store, and Podman's copy was pruned. Scanning what
-# runs rather than what was most recently built is the point.
-if sudo -n /usr/local/sbin/rig-export-image >/dev/null 2>&1; then
+# 1. Container image, scanned directly from the registry.
+#
+# This previously exported from containerd through a root wrapper with a
+# NOPASSWD sudoers entry. Two things ended that arrangement. k3s sets
+# discard_unpacked_layers=true, so a pulled image's compressed blobs are
+# deleted after unpacking and `ctr images export` fails outright. And the
+# wrapper hardcoded localhost/rigorlytics:dev, so after the 2026-12-14
+# registry migration it reported OK while scanning an image nothing ran.
+#
+# The reference is now read from the live Deployment, so "scan what runs"
+# holds by construction rather than by remembering to update a constant.
+# Removing the wrapper also removed this host's only password-free path
+# to root.
+#
+# This surface uses the host trivy rather than the container the other
+# surfaces use: the container has neither the registry CA nor the /etc/hosts
+# entry. The others should move to the host binary once Ansible pins it.
+REF="$(kubectl get deployment rigorlytics-web -n "$NS" \
+         -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
+
+if [ -n "$REF" ]; then
+  # Credentials from a root-owned file readable by this account, so a
+  # manual run and a timer run behave identically and nothing sensitive
+  # reaches a command line or the process table.
+  if [ -r /etc/rigorlytics/registry.env ]; then
+    . /etc/rigorlytics/registry.env
+    export TRIVY_USERNAME TRIVY_PASSWORD
+  fi
+  printf '%s\n' "$REF" > "$RUN/image-ref.txt"
   scan image "$RUN/image.txt" \
-    podman run --rm --security-opt label=disable \
-      -v /tmp:/t:ro -v "$CACHE:/root/.cache/trivy" "$TRIVY_IMG" \
-      image --input /t/rig-report.tar --severity HIGH,CRITICAL --ignore-unfixed
+    trivy image --severity HIGH,CRITICAL --ignore-unfixed "$REF"
 else
   STATUS[image]="ERROR"; CRIT[image]=0; HIGH[image]=0
-  echo "containerd export failed - image NOT scanned" > "$RUN/image.txt"
+  echo "no image reference in deployment - image NOT scanned" > "$RUN/image.txt"
 fi
 
 # 2. Infrastructure as code: Dockerfile, Kubernetes manifests, Terraform.

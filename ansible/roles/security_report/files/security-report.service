@@ -1,0 +1,28 @@
+[Unit]
+Description=Rigorlytics security report
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nasumadu
+WorkingDirectory=/home/nasumadu/rigorlytics
+ExecStart=/usr/local/sbin/rigorlytics-security-report
+
+# Exit 2 means findings increased - a real result, not a crash. Without
+# this, systemd marks the unit failed and `systemctl status` says
+# "failed" for a scan that ran perfectly and found something, which is
+# exactly the kind of ambiguous signal this whole report exists to avoid.
+SuccessExitStatus=0 2
+
+# The scan is not urgent and the host has two cores. Keep it out of the
+# way of the application it is scanning.
+Nice=10
+IOSchedulingClass=idle
+
+# Finishing matters more than finishing fast, but a hung scanner should
+# not sit there for a week.
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target

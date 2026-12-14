@@ -1,0 +1,20 @@
+[Unit]
+Description=Weekly Rigorlytics security report
+Documentation=file:///home/nasumadu/rigorlytics/compliance/reports
+
+[Timer]
+# Monday 06:17. Not on the hour, because every cron on every machine
+# fires on the hour and the mirrors notice.
+OnCalendar=Mon *-*-* 06:17:00
+
+# A laptop VM is not running at 06:17 most Mondays. Persistent=true runs
+# the job at the next boot if its window was missed, which is the whole
+# difference between a schedule and a schedule that works.
+Persistent=true
+
+# Spread the start over ten minutes so a resumed VM does not run this
+# while it is still bringing the cluster up.
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

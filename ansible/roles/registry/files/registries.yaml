@@ -1,0 +1,4 @@
+mirrors:
+  "registry.rigorlytics.local:5000":
+    endpoint:
+      - "https://registry.rigorlytics.local:5000"
