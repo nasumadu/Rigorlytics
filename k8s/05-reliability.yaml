@@ -15,7 +15,14 @@ spec:
     kind: Deployment
     name: rigorlytics-web
   minReplicas: 2
-  maxReplicas: 6
+
+  # Four, not six. Six replicas of a 2-worker gunicorn app is twelve
+  # workers on four cores, well past the point of helping an I/O-bound
+  # service that spends its time waiting on Postgres and the Anthropic
+  # API - and each replica costs 256Mi of requests on a node that has
+  # already evicted everything once.
+  maxReplicas: 4
+
   metrics:
     - type: Resource
       resource:
@@ -23,16 +30,27 @@ spec:
         target:
           type: Utilization
           averageUtilization: 70
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
+
+    # Memory was a scaling metric here and deliberately is not any more.
+    # gunicorn workers grow RSS and never return it, so memory
+    # utilisation is close to monotonic: scaling up on it adds replicas
+    # that will themselves grow, and nothing brings the count back down
+    # on that signal. Memory growth in this app is a leak symptom, not a
+    # load signal, and the right response is an alert rather than more
+    # copies of the leak. That alert belongs in Prometheus.
+
   behavior:
     scaleUp:
-      # React quickly to load, but not to a single spiky sample.
-      stabilizationWindowSeconds: 30
+      # 180s, raised from 30s. A 30-second window cannot tell load from a
+      # boot transient: on 2026-12-14 a reboot drove this to the ceiling
+      # of 6 twice, because gunicorn importing Flask, psycopg, pydantic
+      # and the Anthropic SDK burns well over 70% of a 100m request for a
+      # minute or two - while metrics-server is still coming up and the
+      # HPA is flapping on FailedGetResourceMetric. The HPA takes the
+      # minimum recommendation across the window, so three minutes
+      # filters startup and still reacts to real load well inside the
+      # 120s gunicorn request timeout.
+      stabilizationWindowSeconds: 180
       policies:
         - type: Percent
           value: 100
