@@ -1,0 +1,109 @@
+# Monitoring stack, deployed through k3s's helm-controller rather than the
+# helm CLI, so the cluster's state is readable from this repo the same way
+# Traefik's is.
+#
+# Pinned to a chart version on purpose. A monitoring stack that silently
+# upgrades itself is one that breaks at an inconvenient moment, and the
+# whole point of this is to be the thing that still works when something
+# else does not.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: kube-prometheus-stack
+  namespace: kube-system
+spec:
+  repo: https://prometheus-community.github.io/helm-charts
+  chart: kube-prometheus-stack
+  version: 96.2.1
+  targetNamespace: monitoring
+  createNamespace: true
+  valuesContent: |-
+    # k3s runs etcd, the scheduler, the controller manager and kube-proxy
+    # embedded in a single process rather than as separate components on
+    # their conventional ports. The chart's default ServiceMonitors for
+    # them would therefore sit permanently "down" - and an alert that is
+    # always firing trains you to ignore alerts, which is worse than
+    # having none.
+    kubeEtcd:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeControllerManager:
+      enabled: false
+    kubeProxy:
+      enabled: false
+
+    prometheus:
+      prometheusSpec:
+        retention: 15d
+        retentionSize: 4GB
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: local-path
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 5Gi
+        # Without these four, Prometheus only picks up ServiceMonitors and
+        # PrometheusRules carrying this release's own labels, which means
+        # a rule you write by hand is silently ignored.
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        ruleSelectorNilUsesHelmValues: false
+        probeSelectorNilUsesHelmValues: false
+
+    alertmanager:
+      alertmanagerSpec:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        storage:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: local-path
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 1Gi
+
+    grafana:
+      # The chart's default admin password is the literal string
+      # "prom-operator". This points at a Secret created out of band
+      # instead; it should come from vault via Ansible, which is tracked
+      # as follow-up rather than done here.
+      admin:
+        existingSecret: grafana-admin
+        userKey: admin-user
+        passwordKey: admin-password
+      persistence:
+        enabled: true
+        storageClassName: local-path
+        size: 2Gi
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+
+    prometheusOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
