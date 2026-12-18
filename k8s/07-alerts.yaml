@@ -1,0 +1,127 @@
+# Alert rules for the things that have actually broken on this host,
+# rather than a generic starter set. Each one maps to an incident.
+#
+# The operator discovers this because ruleSelectorNilUsesHelmValues is
+# false in 06-monitoring.yaml. With the chart default it would require
+# this release's own labels and would be silently ignored.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: rigorlytics-platform
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: rigorlytics
+spec:
+  groups:
+    - name: rigorlytics.clock
+      rules:
+        # Five outages between November and 2026-12-18 came from a host
+        # suspend freezing the guest clock. Every one was found by
+        # accident, between hours and three days later: a blocked package
+        # repo, two "certificate is not yet valid" failures, a container
+        # build rejecting Debian Release files, and a three-day offset.
+        # The kernel knew the whole time.
+        - alert: ClockUnsynchronised
+          expr: node_timex_sync_status == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Host clock unsynchronised on {{ $labels.instance }}"
+            description: >-
+              The kernel reports the clock unsynchronised. TLS handshakes,
+              apt Release validation and anything time-sensitive will fail
+              until chrony steps it. Check `chronyc sources` and
+              `chronyc sourcestats` before doing anything else - and record
+              the Std Dev values, which is the measurement still missing
+              from the maxjitter decision.
+
+        - alert: ClockOffsetLarge
+          expr: abs(node_timex_offset_seconds) > 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Clock offset above 1s on {{ $labels.instance }}"
+            description: >-
+              Healthy offsets on this host are microseconds. A sustained
+              offset above a second means chrony is slewing rather than
+              stepping, or is not synchronised at all.
+
+    - name: rigorlytics.capacity
+      rules:
+        # 2026-12-03: a container build filled the 17G root filesystem,
+        # the kubelet went DiskPressure and evicted roughly 130 pods. The
+        # kubelet evicts at 10% free, so 15% is a warning with time to act.
+        - alert: RootFilesystemLow
+          expr: >-
+            (node_filesystem_avail_bytes{mountpoint="/"}
+             / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 15
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Root filesystem below 15% free on {{ $labels.instance }}"
+            description: >-
+              The kubelet evicts pods at 10% free. On 2026-12-03 that cost
+              roughly 130 evictions and left the HPA without metrics.
+
+        - alert: RootFilesystemCritical
+          expr: >-
+            (node_filesystem_avail_bytes{mountpoint="/"}
+             / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 11
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Root filesystem about to trigger kubelet eviction"
+
+        - alert: RootFilesystemWillFill
+          expr: >-
+            predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[6h], 24 * 3600) < 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Root filesystem projected full within 24h"
+            description: >-
+              Based on the last six hours of growth. Prometheus TSDB,
+              container layers and compliance evidence are the usual
+              causes here.
+
+        # 2026-12-14: a reboot drove the HPA to six replicas on CPU, which
+        # took the node to 116Mi free and into swap. The autoscaler made a
+        # memory shortage worse. maxReplicas is now 4 and the scaleUp
+        # window 180s, but the node is still the binding constraint.
+        - alert: NodeMemoryLow
+          expr: >-
+            (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 < 12
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Less than 12% memory available on {{ $labels.instance }}"
+
+    - name: rigorlytics.workload
+      rules:
+        # 2026-12-12: pods sat in ErrImageNeverPull after a prune deleted
+        # the only copy of an imagePullPolicy: Never image. Found by
+        # looking, not by being told.
+        - alert: ContainerRestarting
+          expr: increase(kube_pod_container_status_restarts_total[15m]) > 2
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} restarting repeatedly"
+
+        - alert: DeploymentUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="rigorlytics"} < 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No available replicas for {{ $labels.deployment }}"
+            description: >-
+              The PodDisruptionBudget sets minAvailable 1, so this means
+              an involuntary disruption rather than a drain.
