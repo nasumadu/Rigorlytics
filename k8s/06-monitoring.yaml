@@ -91,13 +91,43 @@ spec:
         enabled: true
         storageClassName: local-path
         size: 2Gi
+      # Grafana 13.4 is far heavier than it looks. It runs an embedded
+      # apiserver, bleve search indexes, a resource store with its own SQL
+      # and background cleanup of dashboard trash and secure-value leases.
+      # At 50m/500m it was CPU-throttled into missing its own 42-second
+      # internal deadlines, failing the liveness probe and being killed -
+      # six restarts across three days, which surfaced as four separate
+      # alerts (CPUThrottlingHigh, KubePodNotReady, TargetDown and
+      # KubeDeploymentReplicasMismatch) all pointing at one pod.
       resources:
         requests:
-          cpu: 50m
-          memory: 128Mi
+          cpu: 200m
+          memory: 512Mi
         limits:
-          cpu: 500m
-          memory: 256Mi
+          cpu: "1"
+          memory: 1Gi
+
+      # Even with more CPU, startup indexing takes longer than the chart's
+      # defaults allow on a four-core node. Restarting it mid-index only
+      # makes the next start slower. Liveness stays on /healthz, which is
+      # cheap; readiness uses /api/health, which checks the database and
+      # is the right thing to gate traffic on.
+      livenessProbe:
+        httpGet:
+          path: /healthz
+          port: 3000
+        initialDelaySeconds: 120
+        periodSeconds: 20
+        timeoutSeconds: 10
+        failureThreshold: 10
+      readinessProbe:
+        httpGet:
+          path: /api/health
+          port: 3000
+        initialDelaySeconds: 60
+        periodSeconds: 20
+        timeoutSeconds: 10
+        failureThreshold: 10
 
     prometheusOperator:
       resources:
