@@ -44,16 +44,42 @@
         state: present
       notify: restart chronyd
 
-    # Default maxdistance is ~3s of root dispersion. A clock hours out
-    # blows past that on every source, so chrony rejects the very
-    # measurements that would correct it: every source marked ^? or ^~,
-    # nothing selectable, and makestep with nothing to step to. 16s lets
-    # it bootstrap out of a large offset without manual intervention.
+    # Two source-selection gates reject every source after a host
+    # suspend, and chronyd names both in the journal:
+    #
+    #   Jitter of 104.232.0.123 exceeds maxjitter of 1.000 seconds
+    #   Root distance of 66.80.7.134 exceeds maxdistance of 16.000 seconds
+    #
+    # On a healthy clock this host's sources report Std Dev of 309us to
+    # 2887us (chronyc sourcestats, 2026-12-18), so both defaults are
+    # already generous by orders of magnitude during normal operation. A
+    # freeze poisons the estimates far past them, nothing becomes
+    # selectable, and makestep has nothing to step to.
+    #
+    # maxdistance was set to 16.0 here on 2026-12-13. That cut recovery
+    # from 72 minutes to 13 but did not close the window, because
+    # maxjitter was still at its 1s default and rejecting every source
+    # first. Raising one gate and leaving the other was the error.
+    #
+    # This relaxes a safety check rather than fixing a cause. The cause
+    # is a hypervisor that freezes the guest clock, which cannot be fixed
+    # from inside the guest. The check protects accuracy against an
+    # unstable upstream; here it prevented synchronisation outright, and
+    # a clock days out is far worse than a jittery peer when there are
+    # eight sources and chrony's own majority voting as a backstop.
     - name: Sources are accepted at a large offset
       ansible.builtin.lineinfile:
         path: /etc/chrony.conf
         regexp: '^maxdistance\s'
-        line: 'maxdistance 16.0'
+        line: 'maxdistance 100'
+        state: present
+      notify: restart chronyd
+
+    - name: Sources are accepted despite post-suspend jitter
+      ansible.builtin.lineinfile:
+        path: /etc/chrony.conf
+        regexp: '^maxjitter\s'
+        line: 'maxjitter 100'
         state: present
       notify: restart chronyd
 
