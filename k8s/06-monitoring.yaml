@@ -188,3 +188,12 @@ spec:
         limits:
           cpu: 500m
           memory: 256Mi
+
+    prometheus-node-exporter:
+      # The report script writes its findings as a .prom file and the
+      # textfile collector picks it up, so scan results reach Prometheus
+      # the same way node metrics do. node-exporter already mounts the
+      # host root at /host/root, so this needs no extra volume - only the
+      # flag, without which the collector does nothing at all.
+      extraArgs:
+        - --collector.textfile.directory=/host/root/var/lib/node_exporter/textfile_collector

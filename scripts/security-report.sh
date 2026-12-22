@@ -185,6 +185,41 @@ done
 PREV=$(tail -1 "$HISTORY" | cut -d, -f2,3)
 echo "$STAMP,$TOTC,$TOTH,$ERRORS,${HIGH[image]:-0},${HIGH[host]:-0},${HIGH[iac]:-0},${HIGH[secrets]:-0},${HIGH[cluster]:-0},${HIGH[checkov]:-0}" >> "$HISTORY"
 
+# ------------------------------------------------------- prometheus
+# Scan results as metrics, via node-exporter's textfile collector.
+# Without this the counts sit in a directory nobody watches, and a
+# scanner that stopped running three weeks ago looks exactly like one
+# that keeps finding nothing. The timestamp below is what tells those
+# apart, and it is the metric most worth alerting on.
+#
+# node-exporter reads every *.prom in this directory on each scrape and
+# may read one mid-write, so the file is built under a dotted temporary
+# name - which does not match *.prom - and moved into place. A rename is
+# atomic; a write is not.
+TEXTFILE_DIR="${TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}"
+if [ -w "$TEXTFILE_DIR" ]; then
+  PROM_TMP="$TEXTFILE_DIR/.rigorlytics_security.$$"
+  {
+    echo "# HELP rigorlytics_security_findings Findings from the most recent scan, by surface and severity."
+    echo "# TYPE rigorlytics_security_findings gauge"
+    for k in image host iac secrets cluster checkov; do
+      printf 'rigorlytics_security_findings{surface="%s",severity="critical"} %s\n' "$k" "${CRIT[$k]:-0}"
+      printf 'rigorlytics_security_findings{surface="%s",severity="high"} %s\n' "$k" "${HIGH[$k]:-0}"
+    done
+    echo "# HELP rigorlytics_security_scan_ok Whether the surface actually scanned: 1 yes, 0 did not run."
+    echo "# TYPE rigorlytics_security_scan_ok gauge"
+    for k in image host iac secrets cluster checkov; do
+      if [ "${STATUS[$k]}" = "OK" ]; then SOK=1; else SOK=0; fi
+      printf 'rigorlytics_security_scan_ok{surface="%s"} %s\n' "$k" "$SOK"
+    done
+    echo "# HELP rigorlytics_security_scan_timestamp_seconds Unix time the last scan completed."
+    echo "# TYPE rigorlytics_security_scan_timestamp_seconds gauge"
+    printf 'rigorlytics_security_scan_timestamp_seconds %s\n' "$(date +%s)"
+  } > "$PROM_TMP" && mv -f "$PROM_TMP" "$TEXTFILE_DIR/rigorlytics_security.prom"
+else
+  echo "WARNING: $TEXTFILE_DIR not writable - metrics NOT published" >&2
+fi
+
 # -------------------------------------------------------------- report
 {
   echo "# Security report - $STAMP"

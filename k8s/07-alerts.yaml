@@ -125,3 +125,58 @@ spec:
             description: >-
               The PodDisruptionBudget sets minAvailable 1, so this means
               an involuntary disruption rather than a drain.
+
+    - name: rigorlytics.security
+      rules:
+        # A scanner going quiet is indistinguishable from a scanner
+        # finding nothing: both leave the counts unchanged. The timestamp
+        # separates them. The timer is weekly; make this 2 days if daily.
+        - alert: SecurityScanStale
+          expr: time() - rigorlytics_security_scan_timestamp_seconds > 86400 * 8
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Security scan has not completed in over 8 days"
+
+        # The rule above cannot fire when the metric is absent entirely,
+        # because time() minus nothing is nothing.
+        - alert: SecurityScanMetricsMissing
+          expr: absent(rigorlytics_security_scan_timestamp_seconds)
+          for: 1h
+          labels:
+            severity: critical
+          annotations:
+            summary: "Security scan metrics have disappeared"
+
+        # 2026-12-22: checkov had been reporting OK unconditionally, so a
+        # crash would have read as zero findings. A surface that did not
+        # run is UNSCANNED, never clean.
+        - alert: SecuritySurfaceNotScanned
+          expr: rigorlytics_security_scan_ok == 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Security surface {{ $labels.surface }} did not scan"
+
+        - alert: SecurityCriticalFinding
+          expr: rigorlytics_security_findings{severity="critical"} > 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $value }} CRITICAL finding(s) on {{ $labels.surface }}"
+
+        # The image is the surface you control and can hold at zero: a
+        # rebuild with --pull clears it. The host's findings sit in Go
+        # binaries installed outside the package manager, and are tracked
+        # on the report rather than alerted on - an alert that fires daily
+        # for something deliberately deferred trains you to ignore it.
+        - alert: SecurityImageFindings
+          expr: rigorlytics_security_findings{surface="image",severity="high"} > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} HIGH finding(s) in the deployed image"
