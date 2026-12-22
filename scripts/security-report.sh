@@ -208,10 +208,57 @@ echo "$STAMP,$TOTC,$TOTH,$ERRORS,${HIGH[image]:-0},${HIGH[host]:-0},${HIGH[iac]:
 
 cat "$RUN/summary.md"
 
+# -------------------------------------------------------------- html
+# A browsable view of the same evidence, built from the files already
+# written rather than by scanning again. Progress-bar lines from the
+# database download are stripped; they are noise in a browser.
+html_escape() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+
+{
+  echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+  echo "<title>Rigorlytics security report $STAMP</title>"
+  echo '<style>
+body{font:14px/1.55 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:1400px;margin:2rem auto;padding:0 1.5rem;color:#1b1b1b}
+h1{font-size:1.5rem;margin-bottom:.25rem}
+h2{margin-top:2.5rem;border-bottom:1px solid #ddd;padding-bottom:.3rem;font-size:1.15rem}
+table{border-collapse:collapse;margin:1rem 0}
+td,th{border:1px solid #ccc;padding:.35rem .8rem;text-align:left}
+th{background:#f5f5f5}
+pre{background:#fafafa;border:1px solid #e3e3e3;padding:1rem;overflow-x:auto;font-size:12px;line-height:1.35}
+.ERROR{color:#b00020;font-weight:600}
+.OK{color:#0a7a2f;font-weight:600}
+a{color:#0b5fa5}
+</style></head><body>'
+  echo "<h1>Rigorlytics security report</h1>"
+  echo "<p>$STAMP</p>"
+  echo "<p><strong>$TOTC critical, $TOTH high.</strong></p>"
+  if [ "$ERRORS" -gt 0 ]; then
+    echo "<p class=\"ERROR\">$ERRORS scanner(s) did not run. Those surfaces are UNSCANNED, not clean.</p>"
+  fi
+  echo '<table><tr><th>Surface</th><th>Status</th><th>CRITICAL</th><th>HIGH</th></tr>'
+  for k in image host iac secrets cluster checkov; do
+    printf '<tr><td><a href="#%s">%s</a></td><td class="%s">%s</td><td>%s</td><td>%s</td></tr>\n' \
+      "$k" "$k" "${STATUS[$k]}" "${STATUS[$k]}" "${CRIT[$k]:-0}" "${HIGH[$k]:-0}"
+  done
+  echo '</table>'
+  echo '<h2>Trend</h2><pre>'
+  tail -9 "$HISTORY" | html_escape
+  echo '</pre>'
+  for k in image host iac secrets cluster checkov; do
+    echo "<h2 id=\"$k\">$k</h2><pre>"
+    grep -av 'p/s' "$RUN/$k.txt" 2>/dev/null | html_escape
+    echo '</pre>'
+  done
+  echo "<p>Evidence: <code>$RUN</code></p>"
+  echo '</body></html>'
+} > "$RUN/index.html"
+
+ln -sfn "$RUN" "$OUT/latest"
+
 # ----------------------------------------------------------- retention
 ls -1d "$OUT"/20* 2>/dev/null | sort | head -n -"$KEEP_REPORTS" | xargs -r rm -rf
 ls -1d "$OUT"/20* 2>/dev/null | sort | head -n -"$KEEP_EVIDENCE" \
-  | xargs -r -I{} find {} -name '*.xml' -o -name '*.html' -delete 2>/dev/null
+  | xargs -r -I{} find {} \( -name '*.xml' -o -name '*.html' \) -delete 2>/dev/null
 
 # -------------------------------------------------------------- verdict
 if [ "$ERRORS" -gt 0 ]; then
