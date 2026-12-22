@@ -68,7 +68,6 @@ spec:
         # pattern as the registry credential: the secret exists in the
         # cluster, never in this repo.
         secrets:
-          - alertmanager-smtp
           - alertmanager-webhook
         resources:
           requests:
@@ -88,11 +87,6 @@ spec:
       config:
         global:
           resolve_timeout: 5m
-          smtp_smarthost: smtp.gmail.com:587
-          smtp_from: asumadu.nk@gmail.com
-          smtp_auth_username: asumadu.nk@gmail.com
-          smtp_auth_password_file: /etc/alertmanager/secrets/alertmanager-smtp/password
-          smtp_require_tls: true
 
         route:
           group_by: ["alertname", "namespace"]
