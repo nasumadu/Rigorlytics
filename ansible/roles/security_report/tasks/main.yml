@@ -7,6 +7,24 @@
     group: "{{ security_report_group }}"
     mode: "0750"
 
+# node-exporter reads every *.prom file here and exports it as metrics,
+# which is how scan results reach Prometheus at all. Root owns it because
+# the timer writes as root; the group is writable so that a manual run as
+# the operator publishes too, rather than skipping silently and leaving
+# the metrics showing the timer's older numbers.
+#
+# node-exporter sees this path through its own /host/root mount, so the
+# --collector.textfile.directory flag in k8s/06-monitoring.yaml carries
+# that prefix. Change one without the other and the metrics stop with no
+# error logged anywhere; SecurityScanMetricsMissing is what would notice.
+- name: Textfile collector directory exists
+  ansible.builtin.file:
+    path: "{{ security_report_textfile_dir }}"
+    state: directory
+    owner: root
+    group: "{{ security_report_group }}"
+    mode: "0775"
+
 - name: Registry credentials for the image surface are present
   ansible.builtin.template:
     src: registry.env.j2

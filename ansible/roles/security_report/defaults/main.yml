@@ -16,3 +16,9 @@ security_report_randomdelay: 600
 # defaults and group_vars respectively. Referencing them here rather than
 # duplicating is deliberate: the credential has exactly one source, so a
 # rotation cannot leave this file holding a stale value.
+
+# Where the report publishes its counts for node-exporter's textfile
+# collector. kube-prometheus-stack points the collector at this same path
+# prefixed with /host/root, in k8s/06-monitoring.yaml. The two have to
+# move together.
+security_report_textfile_dir: /var/lib/node_exporter/textfile_collector
