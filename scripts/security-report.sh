@@ -149,9 +149,25 @@ scan host "$RUN/host.txt" \
 if command -v checkov >/dev/null 2>&1; then
   checkov -d "$REPO/terraform" --framework terraform --compact --quiet \
     > "$RUN/checkov.txt" 2>&1
-  STATUS[checkov]="OK"
-  HIGH[checkov]=$(grep -o "Failed checks: [0-9]*" "$RUN/checkov.txt" \
-                  | awk '{print $3}' | head -1); HIGH[checkov]=${HIGH[checkov]:-0}
+  CK=$?
+  # checkov exits 0 with nothing failing and 1 when checks fail. Any other
+  # code is a real error. The exit status alone is not enough, though - a
+  # crash partway through can still exit 1 - so the summary line must be
+  # present too. Without both, this surface is UNSCANNED rather than clean,
+  # and saying so is the entire point of the ERROR state.
+  #
+  # Before this, STATUS was set to OK unconditionally. checkov was the one
+  # surface with no exit-status gate: a crash reported zero findings and
+  # was invisible to both the ERRORS count and the exit code.
+  if { [ "$CK" -eq 0 ] || [ "$CK" -eq 1 ]; } \
+     && grep -qa "Failed checks: [0-9]" "$RUN/checkov.txt"; then
+    STATUS[checkov]="OK"
+    HIGH[checkov]=$(grep -o "Failed checks: [0-9]*" "$RUN/checkov.txt" \
+                    | awk '{print $3}' | head -1)
+    HIGH[checkov]=${HIGH[checkov]:-0}
+  else
+    STATUS[checkov]="ERROR"; HIGH[checkov]=0
+  fi
   CRIT[checkov]=0
 else
   STATUS[checkov]="ERROR"; HIGH[checkov]=0; CRIT[checkov]=0
